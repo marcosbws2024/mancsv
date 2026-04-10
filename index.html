@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SGI PRO | Gestão Inteligente</title>
+    
+    <link id="tabulator-theme" href="https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator_midnight.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <script src="https://unpkg.com/tabulator-tables@5.5.0/dist/js/tabulator.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root {
+            --bg: #0b0f1a; --card: #161e2e; --text: #f1f5f9; --accent: #38bdf8;
+            --border: #1f2937; --btn-sec: #374151;
+        }
+
+        [data-theme="light"] {
+            --bg: #f3f4f6; --card: #ffffff; --text: #1f2937; --accent: #0284c7;
+            --border: #d1d5db; --btn-sec: #e5e7eb;
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 20px; margin: 0; transition: 0.3s; }
+        .card { background: var(--card); border-radius: 12px; padding: 24px; border: 1px solid var(--border); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        
+        .header-section { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-bottom: 1px solid var(--border); padding-bottom: 15px; }
+        .logo-text { font-size: 24px; font-weight: 800; }
+        .logo-pro { background: var(--accent); color: #fff; padding: 2px 8px; border-radius: 4px; margin-left: 5px; font-size: 18px; }
+
+        .toolbar { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; flex-wrap: wrap; }
+        .btn { padding: 10px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; transition: 0.2s; color: var(--text); background: var(--btn-sec); }
+        .btn-primary { background: var(--accent); color: #fff; }
+        .btn-theme { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+
+        /* Estilo da Busca em Massa */
+        .bulk-area { display: flex; flex-direction: column; gap: 10px; }
+        textarea { width: 100%; height: 80px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: 'Courier New', monospace; resize: vertical; box-sizing: border-box; }
+        textarea:focus { border-color: var(--accent); outline: none; }
+
+        #column-panel { display: none; background: var(--bg); padding: 20px; border-radius: 10px; margin-bottom: 15px; border: 1px solid var(--accent); }
+        .col-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+
+        .kb-link { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--accent); font-weight: 600; font-size: 13px; }
+        .kb-link:hover { opacity: 0.8; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="header-section">
+        <div class="logo-text">SGI<span class="logo-pro">PRO</span></div>
+        <div style="display:flex; gap:20px; align-items:center">
+        
+            <button class="btn btn-theme" onclick="toggleTheme()">🌓 Tema</button>
+            <div id="row-info" style="font-size: 13px; opacity: 0.7;">Aguardando arquivo...</div>
+        </div>
+    </div>
+
+    <div class="toolbar">
+        <input type="file" id="csvFile" accept=".csv" style="display:none">
+        <button class="btn btn-primary" onclick="document.getElementById('csvFile').click()">📂 Importar CSV</button>
+        <button class="btn" onclick="togglePanel()">⚙️ Colunas</button>
+        <button class="btn" style="color:#f59e0b" onclick="onlyClearFilters()">🔍 Limpar Filtros</button>
+        <button class="btn" style="color:#ef4444" onclick="fullReset()">Limpar 🧹</button>
+        
+        <div style="flex-grow: 1;"></div> 
+        <button class="btn" style="background:#22c55e; color:#fff" onclick="exportData('xlsx')">Excel</button>
+        <button class="btn" style="background:#ef4444; color:#fff" onclick="exportData('pdf')">PDF</button>
+    </div>
+
+    <div class="bulk-area card" style="padding: 15px; margin-bottom: 20px;">
+        <label style="font-weight:bold; font-size:12px; text-transform:uppercase; opacity:0.8">
+            🔍 Busca em Massa (Cole ICCIDs, IMEIs ou MSISDNs separados por vírgula ou linha)
+        </label>
+        <textarea id="bulk-search" placeholder="89551805...&#10;89554000..."></textarea>
+        <div style="display:flex; gap:10px">
+            <button class="btn btn-primary" style="padding: 6px 12px;" onclick="applyBulkFilter()">Aplicar Busca em Massa</button>
+            <button class="btn" style="padding: 6px 12px;" onclick="clearBulkFilter()">Limpar Busca</button>
+        </div>
+    </div>
+
+    <div id="column-panel">
+        <div style="display:flex; gap:10px; margin-bottom:15px; border-bottom:1px solid var(--border); padding-bottom:10px;">
+            <span style="font-weight:bold; color:var(--accent); flex-grow:1">Selecionar Colunas:</span>
+            <button onclick="bulkSelect(true)">✅ Todas</button>
+            <button onclick="bulkSelect(false)">❌ Nenhuma</button>
+        </div>
+        <div id="col-list" class="col-grid"></div>
+    </div>
+
+    <div id="data-table"></div>
+</div>
+
+<script>
+    let table;
+    let fileNamePrefix = "SGI_PRO";
+    let isDarkMode = true;
+
+    const ptBrLocale = {
+        "pt-br": {
+            "pagination": { "page_size": "Linhas", "all": "Todas", "prev": "Anterior", "next": "Próxima", "first": "Início", "last": "Fim" },
+            "headerFilters": { "default": "filtrar..." }
+        }
+    };
+
+    document.getElementById('csvFile').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const text = event.target.result;
+            const rows = text.split(/\r?\n/);
+            const sep = rows[0].includes(';') ? ';' : ',';
+            const headers = rows[0].split(sep).map(h => h.replace(/^["']|["']$/g, '').trim());
+            const tableData = [];
+            
+            for (let i = 1; i < rows.length; i++) {
+                if (!rows[i].trim()) continue;
+                const cols = rows[i].split(sep).map(c => c.replace(/^["']|["']$/g, '').trim());
+                if (i === 1 && cols[0]) fileNamePrefix = cols[0].replace(/[^a-z0-9]/gi, '_');
+                let rowObj = {};
+                headers.forEach((h, idx) => rowObj[h] = cols[idx] || "");
+                tableData.push(rowObj);
+            }
+            initTable(headers, tableData);
+        };
+        reader.readAsText(file);
+    });
+
+function initTable(headers, data) {
+    const colDefs = headers.map(h => ({
+        title: h, 
+        field: h, 
+        headerFilter: "input", // Isso ativa o campo de digitação em todas as colunas
+        headerFilterPlaceholder: "Filtrar...",
+        headerFilterLiveFilter: true, // Filtra enquanto você digita
+        minWidth: 160
+    }));
+
+    table = new Tabulator("#data-table", {
+        data: data, 
+        columns: colDefs, 
+        layout: "fitDataFill", 
+        pagination: "local", 
+        paginationSize: 20,
+        maxHeight: "65vh", 
+        movableColumns: true, 
+        locale: "pt-br", 
+        langs: ptBrLocale,
+        placeholder: "Nenhum dado encontrado",
+        // Melhora a performance ao filtrar várias colunas simultaneamente
+        headerFilterLiveFilterDelay: 300, 
+    });
+
+    table.on("tableBuilt", () => {
+        renderColumnSelectors(headers);
+        document.getElementById('row-info').innerText = `Cliente: ${fileNamePrefix} | ${data.length} registros`;
+    });
+}
+
+    // --- LÓGICA DE FILTRO EM MASSA (ICCID / MSISDN) ---
+    function applyBulkFilter() {
+        if (!table) return alert("Importe um arquivo primeiro!");
+        const input = document.getElementById("bulk-search").value;
+        const terms = input.split(/[\n,]+/).map(t => t.trim()).filter(t => t !== "");
+
+        if (terms.length === 0) {
+            table.clearFilter();
+            return;
+        }
+
+        // Filtra em qualquer coluna que contenha os nomes prováveis de ICCID ou MSISDN
+        table.setFilter(function(data) {
+            return terms.some(term => {
+                return Object.values(data).some(val => String(val).includes(term));
+            });
+        });
+
+        const count = table.getDataCount("active");
+        document.getElementById('row-info').innerText = `Filtrados: ${count} de ${table.getDataCount()} registros`;
+    }
+
+    function clearBulkFilter() {
+        document.getElementById("bulk-search").value = "";
+        if (table) table.clearFilter();
+    }
+
+    function toggleTheme() {
+        isDarkMode = !isDarkMode;
+        const themeLink = document.getElementById('tabulator-theme');
+        document.body.setAttribute('data-theme', isDarkMode ? '' : 'light');
+        themeLink.href = isDarkMode ? 
+            "https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator_midnight.min.css" : 
+            "https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator_simple.min.css";
+    }
+
+    function onlyClearFilters() { 
+        if (table) { table.clearHeaderFilter(); table.clearFilter(); clearBulkFilter(); } 
+    }
+
+    function fullReset() {
+        if (!confirm("Limpar todos os dados?")) return;
+        location.reload();
+    }
+/**
+ * Gera um nome de arquivo baseado na data e hora atual
+ * Exemplo: relatorio_2024-05-20_14-30-05
+ */
+function generateTimestampName() {
+    const agora = new Date();
+    
+    // Formata a data como AAAA-MM-DD
+    const data = agora.toISOString().split('T')[0];
+    
+    // Formata a hora como HH-MM-SS
+    const hora = agora.toTimeString().split(' ')[0].replace(/:/g, '-');
+    
+    return `relatorio_${data}_${hora}`;
+}
+
+/**
+ * Exporta os dados da tabela para XLSX ou PDF
+ * @param {string} type - O formato do arquivo ('xlsx' ou 'pdf')
+ */
+
+
+
+
+
+ function exportData(type) {
+    // 1. Obtém os dados da tabela
+    const dados = table.getData();
+    
+    // Verifica se há dados suficientes
+    if (!table || dados.length < 2) {
+        return alert("Erro: A tabela precisa de dados para exportar.");
+    }
+
+    // 2. Obtém o valor da 1ª coluna / 2ª linha
+    const campoPrimeiraColuna = table.getColumns()[0].getField();
+    let valorReferencia = dados[1][campoPrimeiraColuna] || "exportacao";
+
+    // 3. Gera data e hora atual (AAAA-MM-DD_HH-MM-SS)
+    const agora = new Date();
+    const dataFormatada = agora.toISOString().split('T')[0]; // AAAA-MM-DD
+    const horaFormatada = agora.toTimeString().split(' ')[0].replace(/:/g, '-'); // HH-MM-SS
+    
+    // 4. Monta o nome final: NomeDaCelula_Data_Hora
+    let nomeBase = valorReferencia.toString()
+        .trim()
+        .replace(/[\\/:*?"<>|]/g, "") // Remove caracteres inválidos
+        .replace(/\s+/g, "_");        // Troca espaços por underline
+
+    const nomeFinal = `${nomeBase}_${dataFormatada}_${horaFormatada}`;
+
+    // 5. Configurações visuais
+    const colunasAtivas = table.getColumns().filter(col => col.isVisible()).length;
+    const orientacao = colunasAtivas > 3 ? "l" : "p";
+
+    // 6. Executa o download conforme o tipo
+    if (type === 'xlsx') {
+        table.download("xlsx", `${nomeFinal}.xlsx`);
+    } else if (type === 'pdf') {
+        table.download("pdf", `${nomeFinal}.pdf`, {
+            orientation: orientacao,
+            title: `SGI PRO - ${nomeFinal}`,
+            autoTable: { 
+                theme: 'grid', 
+                styles: { fontSize: 8 }, 
+                headStyles: { fillColor: [2, 132, 199] } 
+            }
+        });
+    }
+}
+
+    function renderColumnSelectors(headers) {
+        const container = document.getElementById('col-list');
+        container.innerHTML = "";
+        headers.forEach(h => {
+            const label = document.createElement('label');
+            label.style.cssText = "display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px";
+            label.innerHTML = `<input type="checkbox" checked class="col-check" data-field="${h}" onchange="updateVisibility('${h}', this.checked)"> ${h}`;
+            container.appendChild(label);
+        });
+    }
+
+    function bulkSelect(val) {
+        document.querySelectorAll('.col-check').forEach(c => { c.checked = val; updateVisibility(c.dataset.field, val); });
+    }
+
+    function updateVisibility(f, v) { if (table) v ? table.showColumn(f) : table.hideColumn(f); }
+    function togglePanel() { const p = document.getElementById('column-panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; }
+</script>
+</body>
+</html>
